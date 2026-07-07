@@ -29,6 +29,7 @@ jobs:
             DIFF_BASE="HEAD~1"
           fi
           FILES=$(git diff --name-only --diff-filter=ACM "$DIFF_BASE"...HEAD)
+          APP_COMPILE_FILES=$(git diff --name-only --diff-filter=ACMD "$DIFF_BASE"...HEAD)
           echo "$FILES"
           echo "$FILES" > /tmp/changed-files.txt
           echo "diff_base=$DIFF_BASE" >> $GITHUB_OUTPUT
@@ -46,7 +47,7 @@ jobs:
           echo "has_desktop_agent_runtime=$(echo "$FILES" | grep -qE '^desktop/macos/agent/|^desktop/macos/pi-mono-extension/|^desktop/macos/run\.sh$|^desktop/macos/scripts/(audit-desktop-bundle-deps|prepare-agent-runtime|prepare-desktop-bundle-native-deps|test-tool-surfaces)\.sh$|^codemagic\.yaml$|^scripts/pre-push$|^\.github/workflows/lint\.yml$' && echo true || echo false)" >> $GITHUB_OUTPUT
           echo "has_app_codegen=$(echo "$FILES" | grep -qE '^app/lib/|^app/pubspec\.yaml$|^app/pubspec\.lock$|^app/build\.yaml$|^app/assets/' && echo true || echo false)" >> $GITHUB_OUTPUT
           echo "has_app_l10n=$(echo "$FILES" | grep -qE '^app/lib/l10n/.*\.arb$|^app/l10n\.yaml$' && echo true || echo false)" >> $GITHUB_OUTPUT
-          echo "has_app_compile_smoke=$(echo "$FILES" | grep -qE '^app/(lib/|android/|ios/|pubspec\.yaml$|pubspec\.lock$|build\.yaml$|analysis_options\.yaml$|l10n\.yaml$|flavorizr\.yaml$|setup/prebuilt/|setup/scripts/|config/|assets/)|^\.github/workflows/lint\.yml$' && echo true || echo false)" >> $GITHUB_OUTPUT
+          echo "has_app_compile_smoke=$(echo "$APP_COMPILE_FILES" | grep -qE '^app/(lib/|android/|ios/|pubspec\.yaml$|pubspec\.lock$|build\.yaml$|analysis_options\.yaml$|l10n\.yaml$|flavorizr\.yaml$|setup/prebuilt/|setup/scripts/|config/|assets/)|^\.github/workflows/lint\.yml$' && echo true || echo false)" >> $GITHUB_OUTPUT
           # Also run the Rust check when this workflow changes so CI PRs dogfood
           # the new guard instead of only validating YAML syntax.
           echo "has_desktop_rust=$(echo "$FILES" | grep -qE '^desktop/macos/Backend-Rust/|^\.github/workflows/lint\.yml$' && echo true || echo false)" >> $GITHUB_OUTPUT
@@ -143,17 +144,11 @@ jobs:
         if: steps.changed.outputs.has_app_compile_smoke == 'true'
         working-directory: app
         run: |
-          mkdir -p android/app/src/dev/ android/app/src/prod/ ios/Config/Dev/ ios/Config/Prod/ ios/Runner/ macos/ macos/Config/Dev macos/Config/Prod
+          mkdir -p android/app/src/dev/ android/app/src/prod/
           cp setup/prebuilt/firebase_options.dart lib/firebase_options_dev.dart
           cp setup/prebuilt/firebase_options.dart lib/firebase_options_prod.dart
           cp setup/prebuilt/google-services.json android/app/src/dev/
           cp setup/prebuilt/google-services.json android/app/src/prod/
-          cp setup/prebuilt/GoogleService-Info.plist ios/Config/Dev/
-          cp setup/prebuilt/GoogleService-Info.plist ios/Config/Prod/
-          cp setup/prebuilt/GoogleService-Info.plist ios/Runner/
-          cp setup/prebuilt/GoogleService-Info.plist macos/
-          cp setup/prebuilt/GoogleService-Info.plist macos/Config/Dev/
-          cp setup/prebuilt/GoogleService-Info.plist macos/Config/Prod/
           cp setup/prebuilt/key.properties android/key.properties
           {
             echo "API_BASE_URL="
@@ -213,6 +208,13 @@ jobs:
       - name: Build Flutter Android dev debug APK
         if: steps.changed.outputs.has_app_compile_smoke == 'true'
         working-directory: app
+        env:
+          # GitHub Actions sets CI=true; android/app/build.gradle reads Codemagic
+          # keystore env vars in that case even for debug APK builds.
+          CM_KEYSTORE_PATH: ${{ github.workspace }}/app/setup/prebuilt/debug.keystore
+          CM_KEYSTORE_PASSWORD: android
+          CM_KEY_ALIAS: androiddebugkey
+          CM_KEY_PASSWORD: android
         run: flutter build apk --debug --flavor dev
 
       # -- Python --
