@@ -481,7 +481,7 @@ class App {
     return App(
       category: generated.category,
       approved: generated.approved,
-      status: '',
+      status: generated.status,
       id: generated.id,
       email: '',
       uid: '',
